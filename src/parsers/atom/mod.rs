@@ -1,7 +1,7 @@
 use crate::parsers::{
     Feed,
     errors::{ParseError, ParseResult},
-    internal::{compile_tag_patterns, deserialize_feed, escape_inline_html},
+    internal::{TextRun, compile_tag_patterns, deserialize_feed, escape_inline_html},
 };
 use core::str;
 use quick_xml::Reader;
@@ -32,14 +32,17 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
     let text = escape_inline_html(text, &HTML_BEARING_TAGS);
 
     let mut reader = Reader::from_str(&text);
-    reader.config_mut().trim_text(true);
 
     let mut feeds = Vec::new();
     let mut writer = Writer::new(Cursor::new(Vec::new()));
+    // Character data is buffered rather than written straight through; see
+    // `TextRun` for why the reader's own `trim_text` cannot be used here.
+    let mut run = TextRun::default();
     let mut parsing = false;
     loop {
         match reader.read_event()? {
             Event::Start(e) => {
+                run.flush(&mut writer)?;
                 if parsing {
                     if e.name().as_ref() == b"dc:creator" {
                         writer.write_event(Event::Start(BytesStart::new("creator")))?;
@@ -61,6 +64,7 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
                 }
             }
             Event::Empty(e) => {
+                run.flush(&mut writer)?;
                 if parsing {
                     if e.name().as_ref() == b"link" {
                         let mut is_link = true;
@@ -94,6 +98,7 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
                 }
             }
             Event::End(e) => {
+                run.flush(&mut writer)?;
                 if parsing && e.name().as_ref() == b"entry" {
                     writer.write_event(Event::End(BytesEnd::new("entry")))?;
                     let feed_text = writer.into_inner().into_inner();
@@ -117,13 +122,22 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
             }
             Event::Text(e) => {
                 if parsing {
+                    // Atom sources commonly double-escape their content, so
+                    // decode once before handing the text on.
                     let text = html_escape::decode_html_entities(str::from_utf8(&e)?);
-                    writer.write_event(Event::Text(BytesText::new(&text)))?;
+                    run.push(Event::Text(BytesText::new(&text).into_owned()));
                 }
             }
             Event::CData(e) => {
                 if parsing {
-                    writer.write_event(Event::CData(e))?;
+                    run.push(Event::CData(e));
+                }
+            }
+            // quick-xml reports entity references as their own event. Dropping
+            // them would silently delete every escaped character in the entry.
+            Event::GeneralRef(e) => {
+                if parsing {
+                    run.push(Event::GeneralRef(e));
                 }
             }
             Event::Eof => break,
