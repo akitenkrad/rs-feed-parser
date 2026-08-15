@@ -24,3 +24,6 @@ Cargo.lock
 atom_gpammar-exp.par
 src/atom_gpammar_parser.rs
 src/atom_gpammar_grammar_trait.rs
+
+# Claude Code local session state
+.claude/
