@@ -1,6 +1,7 @@
 use serde::Deserialize;
 pub mod atom;
 pub mod errors;
+mod internal;
 pub mod rss1;
 pub mod rss2;
 

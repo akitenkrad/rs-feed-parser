@@ -1,19 +1,23 @@
 [package]
 name = "feed-parser"
-version = "1.0.12"
-edition = "2021"
-description = "A simple RSS/Atom feed parser"
-repository = "https://github.com/akitenkrad/feed-parser.git"
+version = "2.0.0"
+edition = "2024"
+# Pinned to the floor imposed by edition 2024. Not raised on a schedule; see the
+# MSRV policy in docs/README.md before changing this, and update the `msrv` CI
+# job in the same commit.
+rust-version = "1.85"
+description = "A simple RSS 1.0 / RSS 2.0 / Atom feed parser"
+repository = "https://github.com/akitenkrad/rs-feed-parser"
+homepage = "https://github.com/akitenkrad/rs-feed-parser"
+documentation = "https://docs.rs/feed-parser"
+readme = "README.md"
 license = "Apache-2.0"
+keywords = ["rss", "atom", "feed", "parser", "xml"]
+categories = ["parser-implementations", "web-programming"]
 
 [dependencies]
-anyhow = "1.0"
-chrono = "0.4.41"
-quick-xml = { version = "0.37.5", features = ["serialize"] }
-reqwest = "0.12.8"
-serde = { version = "1.0.210", features = ["derive"] }
-tokio = "1.45.0"
-tokio-test = "0.4.4"
-regex = "1.11.1"
-html-escape = "0.2.13"
-thiserror = "2.0.12"
+html-escape = "0.2.15"
+quick-xml = { version = "0.41.0", features = ["serialize"] }
+regex = "1.13.1"
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.20"

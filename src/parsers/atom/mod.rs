@@ -1,35 +1,35 @@
 use crate::parsers::{
-    errors::{ParseError, ParseResult},
     Feed,
+    errors::{ParseError, ParseResult},
+    internal::{compile_tag_patterns, deserialize_feed, escape_inline_html},
 };
 use core::str;
-use quick_xml::de::from_str;
-use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::Reader;
 use quick_xml::Writer;
+use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
 use regex::Regex;
 use std::io::Cursor;
+use std::sync::LazyLock;
 
 #[cfg(test)]
 mod tests;
 
-fn preprocess(text: &str) -> String {
-    let tags = vec!["title", "description", "summary", "content"];
-    let mut text = text.to_string();
-    for tag in tags {
-        let re = Regex::new(&format!(r#"<{}>(?<content>.*?)</{}>"#, tag, tag)).unwrap();
-        let m = re.replace_all(&text, |caps: &regex::Captures| {
-            let content = &caps["content"];
-            let content = html_escape::encode_text(content);
-            format!("<{}>{}</{}>", tag, content, tag)
-        });
-        text = m.to_string();
-    }
-    return text.to_string();
-}
+/// Elements whose content may contain unescaped HTML.
+static HTML_BEARING_TAGS: LazyLock<Vec<(&'static str, Regex)>> =
+    LazyLock::new(|| compile_tag_patterns(&["title", "description", "summary", "content"]));
 
+/// Parses an Atom document into one [`Feed`] per `<entry>`.
+///
+/// The `href` of each entry's alternate `text/html` `<link>` becomes the feed
+/// link; other link relations are ignored.
+///
+/// # Errors
+///
+/// Returns [`ParseError::XmlParseError`] if the document is not well-formed XML,
+/// [`ParseError::MissingField`] if an entry lacks a required field, and
+/// [`ParseError::InvalidFeedFormat`] if an entry is never closed.
 pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
-    let text = preprocess(text);
+    let text = escape_inline_html(text, &HTML_BEARING_TAGS);
 
     let mut reader = Reader::from_str(&text);
     reader.config_mut().trim_text(true);
@@ -38,130 +38,104 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
     let mut writer = Writer::new(Cursor::new(Vec::new()));
     let mut parsing = false;
     loop {
-        match reader.read_event() {
-            Ok(Event::Start(e)) => {
+        match reader.read_event()? {
+            Event::Start(e) => {
                 if parsing {
                     if e.name().as_ref() == b"dc:creator" {
-                        assert!(writer
-                            .write_event(Event::Start(BytesStart::new("creator")))
-                            .is_ok());
+                        writer.write_event(Event::Start(BytesStart::new("creator")))?;
                     } else if e.name().as_ref() == b"dc:date" {
-                        assert!(writer
-                            .write_event(Event::Start(BytesStart::new("date")))
-                            .is_ok());
+                        writer.write_event(Event::Start(BytesStart::new("date")))?;
                     } else if e.name().as_ref() == b"pubDate" || e.name().as_ref() == b"published" {
-                        assert!(writer
-                            .write_event(Event::Start(BytesStart::new("publish_date")))
-                            .is_ok());
+                        writer.write_event(Event::Start(BytesStart::new("publish_date")))?;
                     } else if e.name().as_ref() == b"description" {
-                        assert!(writer
-                            .write_event(Event::Start(BytesStart::new("description")))
-                            .is_ok());
+                        writer.write_event(Event::Start(BytesStart::new("description")))?;
                     } else if e.name().as_ref() == b"link" {
                         continue;
                     } else {
-                        assert!(writer.write_event(Event::Start(e.clone())).is_ok());
+                        writer.write_event(Event::Start(e.clone()))?;
                     }
                 }
                 if e.name().as_ref() == b"entry" {
-                    assert!(writer
-                        .write_event(Event::Start(BytesStart::new("entry")))
-                        .is_ok());
+                    writer.write_event(Event::Start(BytesStart::new("entry")))?;
                     parsing = true;
                 }
             }
-            Ok(Event::Empty(e)) => {
+            Event::Empty(e) => {
                 if parsing {
                     if e.name().as_ref() == b"link" {
                         let mut is_link = true;
                         for attr in e.attributes() {
-                            let attr = attr.unwrap();
+                            let attr = attr.map_err(quick_xml::Error::InvalidAttr)?;
                             if attr.key.0 == b"type" {
-                                let attr_text: &str = str::from_utf8(attr.value.as_ref()).unwrap();
-                                if attr_text != "text/html" {
+                                if str::from_utf8(attr.value.as_ref())? != "text/html" {
                                     is_link = false;
                                 }
-                            } else if attr.key.0 == b"rel" {
-                                let attr_text: &str = str::from_utf8(attr.value.as_ref()).unwrap();
-                                if attr_text != "alternate" {
-                                    is_link = false;
-                                }
+                            } else if attr.key.0 == b"rel"
+                                && str::from_utf8(attr.value.as_ref())? != "alternate"
+                            {
+                                is_link = false;
                             }
                         }
-                        if is_link == false {
+                        if !is_link {
                             continue;
                         }
                         for attr in e.attributes() {
-                            let attr = attr.unwrap();
+                            let attr = attr.map_err(quick_xml::Error::InvalidAttr)?;
                             if attr.key.0 == b"href" {
-                                assert!(writer
-                                    .write_event(Event::Start(BytesStart::new("link")))
-                                    .is_ok());
-                                let attr_text: &str = str::from_utf8(attr.value.as_ref()).unwrap();
-                                assert!(writer
-                                    .write_event(Event::Text(BytesText::new(attr_text)))
-                                    .is_ok());
-                                assert!(writer
-                                    .write_event(Event::End(BytesEnd::new("link")))
-                                    .is_ok());
+                                let href = str::from_utf8(attr.value.as_ref())?;
+                                writer.write_event(Event::Start(BytesStart::new("link")))?;
+                                writer.write_event(Event::Text(BytesText::new(href)))?;
+                                writer.write_event(Event::End(BytesEnd::new("link")))?;
                             }
                         }
                     } else {
-                        assert!(writer.write_event(Event::Empty(e)).is_ok());
+                        writer.write_event(Event::Empty(e))?;
                     }
                 }
             }
-            Ok(Event::End(e)) => {
-                if e.name().as_ref() == b"entry" {
-                    assert!(writer
-                        .write_event(Event::End(BytesEnd::new("entry")))
-                        .is_ok());
+            Event::End(e) => {
+                if parsing && e.name().as_ref() == b"entry" {
+                    writer.write_event(Event::End(BytesEnd::new("entry")))?;
                     let feed_text = writer.into_inner().into_inner();
-                    let feed = from_str::<Feed>(str::from_utf8(&feed_text).unwrap()).unwrap();
-                    feeds.push(feed);
+                    feeds.push(deserialize_feed(str::from_utf8(&feed_text)?)?);
 
                     writer = Writer::new(Cursor::new(Vec::new()));
                     parsing = false;
-                }
-                if parsing {
+                } else if parsing {
                     if e.name().as_ref() == b"dc:creator" {
-                        assert!(writer
-                            .write_event(Event::End(BytesEnd::new("creator")))
-                            .is_ok());
+                        writer.write_event(Event::End(BytesEnd::new("creator")))?;
                     } else if e.name().as_ref() == b"dc:date" {
-                        assert!(writer
-                            .write_event(Event::End(BytesEnd::new("date")))
-                            .is_ok());
+                        writer.write_event(Event::End(BytesEnd::new("date")))?;
                     } else if e.name().as_ref() == b"pubDate" || e.name().as_ref() == b"published" {
-                        assert!(writer
-                            .write_event(Event::End(BytesEnd::new("publish_date")))
-                            .is_ok());
+                        writer.write_event(Event::End(BytesEnd::new("publish_date")))?;
                     } else if e.name().as_ref() == b"link" {
                         continue;
                     } else {
-                        assert!(writer.write_event(Event::End(e)).is_ok());
+                        writer.write_event(Event::End(e))?;
                     }
                 }
             }
-            Ok(Event::Text(e)) => {
+            Event::Text(e) => {
                 if parsing {
-                    let text = str::from_utf8(&e as &[u8]).unwrap();
-                    let text = html_escape::decode_html_entities(text);
-                    let e = BytesText::new(&text);
-                    assert!(writer.write_event(Event::Text(e)).is_ok());
+                    let text = html_escape::decode_html_entities(str::from_utf8(&e)?);
+                    writer.write_event(Event::Text(BytesText::new(&text)))?;
                 }
             }
-            Ok(Event::CData(e)) => {
+            Event::CData(e) => {
                 if parsing {
-                    assert!(writer.write_event(Event::CData(e)).is_ok());
+                    writer.write_event(Event::CData(e))?;
                 }
             }
-            Ok(Event::Eof) => break,
-            Ok(_e) => {}
-            Err(e) => {
-                return Err(ParseError::XmlParseError(e));
-            }
+            Event::Eof => break,
+            _ => {}
         }
     }
-    return Ok(feeds);
+
+    if parsing {
+        return Err(ParseError::InvalidFeedFormat(
+            "reached end of document inside an unclosed <entry> element".to_string(),
+        ));
+    }
+
+    Ok(feeds)
 }

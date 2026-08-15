@@ -40,6 +40,27 @@
 //!
 //! # Errors
 //!
-//! Parsing errors are handled gracefully, with detailed error messages
-//! provided to help diagnose issues with the feed data.
+//! Every parser returns [`ParseResult`], so malformed input is reported rather
+//! than panicking. [`ParseError`] distinguishes ill-formed XML, entries that are
+//! missing a required field, and documents that end inside an open entry.
+//!
+//! ```
+//! use feed_parser::parsers::{errors::ParseError, rss2};
+//!
+//! // An <item> with no <title> cannot become a `Feed`.
+//! let rss_data = r#"
+//! <rss version="2.0">
+//!     <channel>
+//!         <item><description>no title here</description></item>
+//!     </channel>
+//! </rss>
+//! "#;
+//! match rss2::parse(rss_data) {
+//!     Err(ParseError::MissingField(field)) => assert_eq!(field, "title"),
+//!     other => panic!("expected a MissingField error, got {other:?}"),
+//! }
+//! ```
+//!
+//! [`ParseError`]: crate::parsers::errors::ParseError
+//! [`ParseResult`]: crate::parsers::errors::ParseResult
 pub mod parsers;
