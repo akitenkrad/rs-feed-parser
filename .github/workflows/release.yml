@@ -19,12 +19,48 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Resolve version and check crates.io
+        id: release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          # A tag has to name the version it releases, or the two drift apart.
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "$TAG" != "v$version" ]; then
+            echo "::error::tag $TAG does not match Cargo.toml version $version"
+            exit 1
+          fi
+
+          # Publishing is not idempotent: crates.io rejects a version it already
+          # holds. Skip the step rather than failing the release when the crate
+          # was published by hand. crates.io requires a User-Agent.
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H 'User-Agent: rs-feed-parser release workflow' \
+            "https://crates.io/api/v1/crates/feed-parser/$version")
+          case "$code" in
+            200)
+              echo "already_published=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::feed-parser $version is already on crates.io; skipping publish"
+              ;;
+            404)
+              echo "already_published=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::unexpected response $code from crates.io"
+              exit 1
+              ;;
+          esac
+
       - name: Run tests
         run: cargo test --all-features
 
       # Requires the CARGO_REGISTRY_TOKEN repository secret
       # (Settings > Secrets and variables > Actions).
       - name: Publish
+        if: steps.release.outputs.already_published == 'false'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: cargo publish

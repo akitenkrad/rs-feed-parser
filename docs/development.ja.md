@@ -97,5 +97,11 @@ stable を追いかければ数ヶ月ごとにバンプと CI の修正とリリ
 ## リリース手順
 
 1. `Cargo.toml` の `version` を上げ，[変更履歴](changelog.ja.md)に項目を追加する．
-2. `v*` タグを push する．`.github/workflows/release.yml` がテストを実行して公開する．
-   これには `CARGO_REGISTRY_TOKEN` のリポジトリシークレットが必要．
+2. `v*` タグを push する．`.github/workflows/release.yml` がタグと `Cargo.toml` の
+   バージョンの一致を確認し，テストを実行して公開する．これには `CARGO_REGISTRY_TOKEN` の
+   リポジトリシークレットが必要．
+
+先に `cargo publish` で手動公開しても構いません．`cargo publish` は冪等ではなく，既に
+存在するバージョンは crates.io に拒否されるため，ワークフローは crates.io に該当バージョンの
+有無を問い合わせ，存在する場合は公開ステップを飛ばします．タグを push しても実行結果は
+グリーンのままです．条件付きなのは公開ステップだけで，テストはどちらの場合も実行されます．

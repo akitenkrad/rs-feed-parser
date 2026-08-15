@@ -101,5 +101,11 @@ locally: `rustup toolchain install 1.85 && cargo +1.85 build --all-features`.
 ## Releasing
 
 1. Bump `version` in `Cargo.toml` and add an entry to the [changelog](changelog.md).
-2. Push a `v*` tag; `.github/workflows/release.yml` runs the tests and publishes. This
-   needs a `CARGO_REGISTRY_TOKEN` repository secret.
+2. Push a `v*` tag. `.github/workflows/release.yml` checks that the tag names the version
+   in `Cargo.toml`, runs the tests, and publishes. This needs a `CARGO_REGISTRY_TOKEN`
+   repository secret.
+
+Publishing by hand with `cargo publish` beforehand is fine. `cargo publish` is not
+idempotent — crates.io rejects a version it already holds — so the workflow asks
+crates.io whether the version is present and skips the publish step if it is. The tag
+still produces a green run. Only that step is conditional; the tests run either way.
