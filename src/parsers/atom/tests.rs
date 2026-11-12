@@ -172,3 +172,46 @@ fn test_parse_atom_3() {
         Some("2003-12-13T08:29:29-04:00".to_string())
     );
 }
+
+#[test]
+fn test_dc_creators_are_joined_in_source_order() {
+    let xml = r#"
+        <feed><entry>
+            <title>Item</title>
+            <link rel="alternate" type="text/html" href="https://example.com/item"/>
+            <dc:creator><![CDATA[Alice]]></dc:creator>
+            <dc:creator></dc:creator>
+            <dc:creator>Bob &amp; Carol</dc:creator>
+        </entry></feed>"#;
+
+    let feeds = parse(xml).unwrap();
+
+    assert_eq!(feeds[0].creator.as_deref(), Some("Alice, Bob & Carol"));
+}
+
+#[test]
+fn test_single_dc_creator_is_unchanged() {
+    let xml = r#"
+        <feed><entry>
+            <title>Item</title>
+            <link rel="alternate" type="text/html" href="https://example.com/item"/>
+            <dc:creator><![CDATA[Alice]]></dc:creator>
+        </entry></feed>"#;
+
+    let feeds = parse(xml).unwrap();
+
+    assert_eq!(feeds[0].creator.as_deref(), Some("Alice"));
+}
+
+#[test]
+fn test_missing_dc_creator_is_none() {
+    let xml = r#"
+        <feed><entry>
+            <title>Item</title>
+            <link rel="alternate" type="text/html" href="https://example.com/item"/>
+        </entry></feed>"#;
+
+    let feeds = parse(xml).unwrap();
+
+    assert_eq!(feeds[0].creator, None);
+}

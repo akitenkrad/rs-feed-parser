@@ -2,6 +2,15 @@
 
 # Changelog
 
+## v2.0.1
+
+### Multiple Dublin Core creators
+
+RSS 1.0, RSS 2.0 and Atom entries can now contain multiple `<dc:creator>`
+elements. Their non-empty contents are joined in source order with `", "` and
+returned through the existing `Feed::creator: Option<String>` field. CDATA and
+entity references remain intact.
+
 ## v2.0.0
 
 ### Malformed feeds no longer panic

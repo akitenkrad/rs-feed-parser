@@ -75,6 +75,9 @@ pub struct Feed {
 | `<dc:creator>` | `creator` | 全形式 |
 | `<dc:date>` | `date` | 全形式 |
 
+1つの item または entry に複数の `<dc:creator>` がある場合，空でない内容を出現順に
+`", "` で連結し，1つの `creator` 文字列として返します．
+
 Atom は1つのエントリに複数の `<link>` を持つため，パーサはエントリ自体を指すもの，すなわち
 `rel="alternate"` かつ `type="text/html"` のものを選びます．異なる関係やメディアタイプを
 宣言したリンク（エンクロージャ，自己参照，別表現）は読み飛ばします．

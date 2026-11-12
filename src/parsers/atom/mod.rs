@@ -38,6 +38,7 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
     // Character data is buffered rather than written straight through; see
     // `TextRun` for why the reader's own `trim_text` cannot be used here.
     let mut run = TextRun::default();
+    let mut creators = Vec::new();
     let mut parsing = false;
     loop {
         match reader.read_event()? {
@@ -45,7 +46,7 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
                 run.flush(&mut writer)?;
                 if parsing {
                     if e.name().as_ref() == b"dc:creator" {
-                        writer.write_event(Event::Start(BytesStart::new("creator")))?;
+                        continue;
                     } else if e.name().as_ref() == b"dc:date" {
                         writer.write_event(Event::Start(BytesStart::new("date")))?;
                     } else if e.name().as_ref() == b"pubDate" || e.name().as_ref() == b"published" {
@@ -59,6 +60,7 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
                     }
                 }
                 if e.name().as_ref() == b"entry" {
+                    creators.clear();
                     writer.write_event(Event::Start(BytesStart::new("entry")))?;
                     parsing = true;
                 }
@@ -92,14 +94,17 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
                                 writer.write_event(Event::End(BytesEnd::new("link")))?;
                             }
                         }
-                    } else {
+                    } else if e.name().as_ref() != b"dc:creator" {
                         writer.write_event(Event::Empty(e))?;
                     }
                 }
             }
             Event::End(e) => {
-                run.flush(&mut writer)?;
-                if parsing && e.name().as_ref() == b"entry" {
+                if parsing && e.name().as_ref() == b"dc:creator" {
+                    collect_creator(&mut run, &mut creators)?;
+                } else if parsing && e.name().as_ref() == b"entry" {
+                    run.flush(&mut writer)?;
+                    write_creator(&mut writer, &creators)?;
                     writer.write_event(Event::End(BytesEnd::new("entry")))?;
                     let feed_text = writer.into_inner().into_inner();
                     feeds.push(deserialize_feed(str::from_utf8(&feed_text)?)?);
@@ -107,9 +112,8 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
                     writer = Writer::new(Cursor::new(Vec::new()));
                     parsing = false;
                 } else if parsing {
-                    if e.name().as_ref() == b"dc:creator" {
-                        writer.write_event(Event::End(BytesEnd::new("creator")))?;
-                    } else if e.name().as_ref() == b"dc:date" {
+                    run.flush(&mut writer)?;
+                    if e.name().as_ref() == b"dc:date" {
                         writer.write_event(Event::End(BytesEnd::new("date")))?;
                     } else if e.name().as_ref() == b"pubDate" || e.name().as_ref() == b"published" {
                         writer.write_event(Event::End(BytesEnd::new("publish_date")))?;
@@ -152,4 +156,30 @@ pub fn parse(text: &str) -> ParseResult<Vec<Feed>> {
     }
 
     Ok(feeds)
+}
+
+fn collect_creator(run: &mut TextRun<'_>, creators: &mut Vec<String>) -> ParseResult<()> {
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    writer.write_event(Event::Start(BytesStart::new("creator")))?;
+    run.flush(&mut writer)?;
+    writer.write_event(Event::End(BytesEnd::new("creator")))?;
+
+    let creator_xml = writer.into_inner().into_inner();
+    let creator = quick_xml::de::from_str::<String>(str::from_utf8(&creator_xml)?)?;
+    if !creator.trim().is_empty() {
+        creators.push(creator);
+    }
+    Ok(())
+}
+
+fn write_creator(writer: &mut Writer<Cursor<Vec<u8>>>, creators: &[String]) -> ParseResult<()> {
+    if creators.is_empty() {
+        return Ok(());
+    }
+
+    let creator = creators.join(", ");
+    writer.write_event(Event::Start(BytesStart::new("creator")))?;
+    writer.write_event(Event::Text(BytesText::new(&creator)))?;
+    writer.write_event(Event::End(BytesEnd::new("creator")))?;
+    Ok(())
 }

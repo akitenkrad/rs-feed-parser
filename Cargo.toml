@@ -1,6 +1,6 @@
 [package]
 name = "feed-parser"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2024"
 # Pinned to the floor imposed by edition 2024. Not raised on a schedule; see the
 # MSRV policy in docs/README.md before changing this, and update the `msrv` CI

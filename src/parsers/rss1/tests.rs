@@ -116,3 +116,46 @@ fn test_parse_rss1_3() {
         Err(_e) => {}
     }
 }
+
+#[test]
+fn test_dc_creators_are_joined_in_source_order() {
+    let xml = r#"
+        <rdf:RDF><item>
+            <title>Item</title>
+            <link>https://example.com/item</link>
+            <dc:creator><![CDATA[Alice]]></dc:creator>
+            <dc:creator></dc:creator>
+            <dc:creator>Bob &amp; Carol</dc:creator>
+        </item></rdf:RDF>"#;
+
+    let feeds = parse(xml).unwrap();
+
+    assert_eq!(feeds[0].creator.as_deref(), Some("Alice, Bob & Carol"));
+}
+
+#[test]
+fn test_single_dc_creator_is_unchanged() {
+    let xml = r#"
+        <rdf:RDF><item>
+            <title>Item</title>
+            <link>https://example.com/item</link>
+            <dc:creator><![CDATA[Alice]]></dc:creator>
+        </item></rdf:RDF>"#;
+
+    let feeds = parse(xml).unwrap();
+
+    assert_eq!(feeds[0].creator.as_deref(), Some("Alice"));
+}
+
+#[test]
+fn test_missing_dc_creator_is_none() {
+    let xml = r#"
+        <rdf:RDF><item>
+            <title>Item</title>
+            <link>https://example.com/item</link>
+        </item></rdf:RDF>"#;
+
+    let feeds = parse(xml).unwrap();
+
+    assert_eq!(feeds[0].creator, None);
+}

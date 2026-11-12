@@ -159,3 +159,52 @@ fn test_parse_rss2_3() {
     );
     assert_eq!(feed3.publish_date.clone().unwrap(), "2024-01-01T23:59:02Z");
 }
+
+#[test]
+fn test_dc_creators_are_joined_in_source_order() {
+    let xml = r#"
+        <rss version="2.0">
+            <channel>
+                <item>
+                    <title>GitHub Blog post</title>
+                    <link>https://github.blog/example/</link>
+                    <dc:creator><![CDATA[Alice]]></dc:creator>
+                    <dc:creator><![CDATA[Bob & Co.]]></dc:creator>
+                    <dc:creator></dc:creator>
+                    <dc:creator><![CDATA[Carol]]></dc:creator>
+                    <dc:creator><![CDATA[Dave]]></dc:creator>
+                </item>
+            </channel>
+        </rss>"#;
+
+    let feeds = parse(xml).unwrap();
+
+    assert_eq!(feeds[0].creator.as_deref(), Some("Alice, Bob & Co., Carol, Dave"));
+}
+
+#[test]
+fn test_single_dc_creator_is_unchanged() {
+    let xml = r#"
+        <rss version="2.0"><channel><item>
+            <title>Item</title>
+            <link>https://example.com/item</link>
+            <dc:creator>Alice &amp; Bob</dc:creator>
+        </item></channel></rss>"#;
+
+    let feeds = parse(xml).unwrap();
+
+    assert_eq!(feeds[0].creator.as_deref(), Some("Alice & Bob"));
+}
+
+#[test]
+fn test_missing_dc_creator_is_none() {
+    let xml = r#"
+        <rss version="2.0"><channel><item>
+            <title>Item</title>
+            <link>https://example.com/item</link>
+        </item></channel></rss>"#;
+
+    let feeds = parse(xml).unwrap();
+
+    assert_eq!(feeds[0].creator, None);
+}

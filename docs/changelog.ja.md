@@ -2,6 +2,14 @@
 
 # 変更履歴
 
+## v2.0.1
+
+### 複数の Dublin Core creator
+
+RSS 1.0・RSS 2.0・Atom の1エントリに複数の `<dc:creator>` を記述できるようにしました．
+空でない内容を出現順に `", "` で連結し，既存の `Feed::creator: Option<String>` から返します．
+CDATA と実体参照の内容は維持されます．
+
 ## v2.0.0
 
 ### 不正なフィードで panic しなくなりました

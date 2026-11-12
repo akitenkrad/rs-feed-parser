@@ -76,6 +76,10 @@ same `Feed` comes out regardless of source.
 | `<dc:creator>` | `creator` | all |
 | `<dc:date>` | `date` | all |
 
+When an item or entry has multiple `<dc:creator>` elements, their non-empty
+contents are joined in source order with `", "` and returned as one `creator`
+string.
+
 Atom carries several `<link>` elements per entry, so the parsers select the one that
 represents the entry itself: `rel="alternate"` with `type="text/html"`. Links that
 declare a different relation or media type — enclosures, self-references, alternate
