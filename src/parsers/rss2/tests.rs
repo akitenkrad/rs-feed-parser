@@ -179,7 +179,10 @@ fn test_dc_creators_are_joined_in_source_order() {
 
     let feeds = parse(xml).unwrap();
 
-    assert_eq!(feeds[0].creator.as_deref(), Some("Alice, Bob & Co., Carol, Dave"));
+    assert_eq!(
+        feeds[0].creator.as_deref(),
+        Some("Alice, Bob & Co., Carol, Dave")
+    );
 }
 
 #[test]
